@@ -40,12 +40,17 @@ jobs:
 
       - name: Install dependencies and build web bundle
         run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          if [ -f package-lock.json ]; then
+            npm ci --legacy-peer-deps
+          else
+            npm install --legacy-peer-deps
+          fi
           npm run build
+          rm -rf dist/assets/aistudio
 
       - name: Initialize Capacitor Android project
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npm install --legacy-peer-deps --no-save @capacitor/core@^7.6.0 @capacitor/cli@^7.6.0 @capacitor/android@^7.6.0
           rm -rf android
           npx cap add android
           npx cap sync android
