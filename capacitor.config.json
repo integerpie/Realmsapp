@@ -1,0 +1,8 @@
+{
+  "appId": "com.realms3d.sovereignisles",
+  "appName": "Realms 3D",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}

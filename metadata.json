@@ -1,0 +1,6 @@
+{
+  "name": "Realms 3D — Sovereign Isles",
+  "description": "A playable 3D kingdom sandbox and world simulator with terrain sculpting, evolving civilizations, naval warfare, and live world exploration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
