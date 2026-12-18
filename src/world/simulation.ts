@@ -65,6 +65,19 @@ export const TOOLS: ToolDef[] = [
 
 const rnd = <T>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)];
 
+const VIVID_KINGDOM_PALETTE: Array<[number, number, number]> = [
+  [239, 59, 66],   // Royal Crimson
+  [44, 130, 255],  // Azure Sapphire
+  [255, 191, 36],  // Imperial Gold
+  [180, 76, 255],  // Amethyst Violet
+  [255, 107, 43],  // Solar Ember
+  [18, 209, 219],  // Reef Cyan
+  [244, 63, 148],  // Rose Magenta
+  [99, 102, 241],  // Cobalt Indigo
+  [251, 146, 60],  // Tangerine
+  [236, 72, 153],  // Fuchsia
+];
+
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   const a = s * Math.min(l, 1 - l);
   const f = (n: number) => {
@@ -367,7 +380,14 @@ export class WorldSimulation {
 
   public newK(px: number, py: number, customName?: string, silent = false): Kingdom {
     const id = this.nid++;
-    const rgb = hslToRgb((id * 137.5) % 360, 0.86, 0.55);
+    let rgb: [number, number, number];
+    if (id < VIVID_KINGDOM_PALETTE.length) {
+      rgb = [...VIVID_KINGDOM_PALETTE[id]];
+    } else {
+      let hue = (id * 137.5) % 360;
+      if (hue > 85 && hue < 160) hue = (hue + 95) % 360;
+      rgb = hslToRgb(hue, 0.92, 0.54);
+    }
     const k: Kingdom = {
       id,
       name: customName?.trim() || rnd(PREFIXES) + rnd(K_SUFFIXES),
@@ -1439,10 +1459,12 @@ export class WorldSimulation {
       const c = this.near(gx, gy, null, 3.8);
       if (c) {
         this.sel = c.k;
+        this.overlayDirty = true;
         this.setHint(`${c.name} · ${this.kname(c.k)}${c.cap ? ' (Capital)' : ''} · Pop ${c.pop | 0}/${(c.cv ?? 30) | 0}`);
         worldAudio.playClick();
       } else if (this.own[i] >= 0) {
         this.sel = this.own[i];
+        this.overlayDirty = true;
         this.setHint(`Selected ${this.kname(this.sel)} territory`);
         worldAudio.playClick();
       }

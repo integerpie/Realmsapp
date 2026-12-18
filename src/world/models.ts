@@ -10,14 +10,14 @@ export function createTerrainDetailTexture(maxAnisotropy: number): THREE.CanvasT
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#dcdcdc';
+  ctx.fillStyle = '#f6f6f6';
   ctx.fillRect(0, 0, size, size);
 
   for (let i = 0; i < 4200; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
     const r = 0.8 + Math.random() * 2.2;
-    const shade = 205 + ((Math.random() * 44) | 0);
+    const shade = 236 + ((Math.random() * 19) | 0);
     ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
     ctx.fillRect(x, y, r, r);
   }
@@ -51,12 +51,15 @@ export interface CityVisualParts {
   group: THREE.Group;
   bannerMat: THREE.MeshStandardMaterial;
   roofMat: THREE.MeshStandardMaterial;
+  accentMat: THREE.MeshStandardMaterial;
   bannerMesh: THREE.Mesh;
   selectionRing: THREE.Mesh;
+  selectionBeacon: THREE.Mesh;
 }
 
 /**
- * Builds a composite 7-to-11 part architectural settlement pivoted at bottom-center (y = 0).
+ * Builds a composite architectural settlement pivoted at bottom-center (y = 0)
+ * with vivid kingdom-colored roofs, facade trims, banners, and selection highlight.
  */
 export function buildCityModel(
   kingdomColor: THREE.Color,
@@ -67,42 +70,53 @@ export function buildCityModel(
   const group = new THREE.Group();
 
   const stoneMat = new THREE.MeshStandardMaterial({
-    color: 0xb7b1a6,
-    roughness: 0.88,
-    metalness: 0.05,
-  });
-  const wallMat = new THREE.MeshStandardMaterial({
-    color: 0xe6dfd1,
-    roughness: 0.78,
+    color: 0xc9c2b6,
+    roughness: 0.84,
     metalness: 0.04,
   });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0xf7f1e3,
+    roughness: 0.72,
+    metalness: 0.03,
+  });
   const roofMat = new THREE.MeshStandardMaterial({
-    color: kingdomColor.clone().lerp(new THREE.Color(0x523428), 0.45),
-    roughness: 0.58,
+    color: kingdomColor.clone(),
+    emissive: kingdomColor.clone(),
+    emissiveIntensity: 0.14,
+    roughness: 0.45,
     metalness: 0.08,
   });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: kingdomColor.clone().lerp(new THREE.Color(0xffffff), 0.12),
+    emissive: kingdomColor.clone(),
+    emissiveIntensity: 0.1,
+    roughness: 0.5,
+    metalness: 0.06,
+  });
   const bannerMat = new THREE.MeshStandardMaterial({
-    color: kingdomColor,
-    roughness: 0.42,
-    metalness: 0.12,
+    color: kingdomColor.clone(),
+    emissive: kingdomColor.clone(),
+    emissiveIntensity: 0.25,
+    roughness: 0.36,
+    metalness: 0.1,
     side: THREE.DoubleSide,
   });
   const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xe4b95b,
-    roughness: 0.24,
-    metalness: 0.86,
+    color: 0xf6c957,
+    roughness: 0.22,
+    metalness: 0.85,
   });
   const lanternMat = new THREE.MeshStandardMaterial({
-    color: 0xffcf70,
+    color: 0xffd778,
     emissive: 0xffa73b,
-    emissiveIntensity: 0.9,
-    roughness: 0.3,
+    emissiveIntensity: 1.0,
+    roughness: 0.25,
   });
 
   // 1. Contact shadow grounded at y=0.02
   const shadowPlane = new THREE.Mesh(
     new THREE.PlaneGeometry(2.6, 2.6),
-    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.5 }),
+    new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.45 }),
   );
   shadowPlane.rotation.x = -Math.PI / 2;
   shadowPlane.position.y = 0.02;
@@ -115,7 +129,7 @@ export function buildCityModel(
   plinth.receiveShadow = true;
   group.add(plinth);
 
-  // 3. Main keep body
+  // 3. Main keep body + kingdom-colored wall trim band
   const keepHeight = isCapital ? 0.95 : 0.65;
   const keep = new THREE.Mesh(new THREE.BoxGeometry(0.86, keepHeight, 0.82), wallMat);
   keep.position.y = 0.26 + keepHeight / 2;
@@ -123,10 +137,14 @@ export function buildCityModel(
   keep.receiveShadow = true;
   group.add(keep);
 
-  // 4. Pitched roof
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.76, 0.58, 4), roofMat);
+  const keepTrim = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.16, 0.88), accentMat);
+  keepTrim.position.y = 0.26 + keepHeight - 0.08;
+  group.add(keepTrim);
+
+  // 4. Vivid kingdom-colored pitched roof
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(0.8, 0.62, 4), roofMat);
   roof.rotation.y = Math.PI / 4;
-  roof.position.y = 0.26 + keepHeight + 0.29;
+  roof.position.y = 0.26 + keepHeight + 0.31;
   roof.castShadow = castShadow;
   group.add(roof);
 
@@ -137,21 +155,29 @@ export function buildCityModel(
   tower.castShadow = castShadow;
   group.add(tower);
 
-  // 6. Watchtower spire
-  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.42, 8), roofMat);
-  spire.position.set(0.48, 0.26 + towerHeight + 0.21, 0.28);
+  const towerBand = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.14, 8), accentMat);
+  towerBand.position.set(0.48, 0.26 + towerHeight - 0.1, 0.28);
+  group.add(towerBand);
+
+  // 6. Watchtower spire in kingdom color
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.44, 8), roofMat);
+  spire.position.set(0.48, 0.26 + towerHeight + 0.22, 0.28);
   spire.castShadow = castShadow;
   group.add(spire);
 
-  // 7. Side timber cottage wing
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.42, 0.5), wallMat);
-  wing.position.set(-0.48, 0.26 + 0.21, -0.22);
+  // 7. Side cottage wing + kingdom-colored facade accent & roof
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.52), wallMat);
+  wing.position.set(-0.48, 0.26 + 0.22, -0.22);
   wing.castShadow = castShadow;
   group.add(wing);
 
-  const wingRoof = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.32, 4), roofMat);
+  const wingTrim = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.56), accentMat);
+  wingTrim.position.set(-0.48, 0.26 + 0.4, -0.22);
+  group.add(wingTrim);
+
+  const wingRoof = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.34, 4), roofMat);
   wingRoof.rotation.y = Math.PI / 4;
-  wingRoof.position.set(-0.48, 0.26 + 0.42 + 0.16, -0.22);
+  wingRoof.position.set(-0.48, 0.26 + 0.44 + 0.17, -0.22);
   group.add(wingRoof);
 
   // 8. Warm lantern glow
@@ -159,20 +185,20 @@ export function buildCityModel(
   lantern.position.set(0, 0.52, 0.42);
   group.add(lantern);
 
-  // 9. Flagpole + Banner
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), goldMat);
-  pole.position.set(0.48, 0.26 + towerHeight + 0.58, 0.28);
+  // 9. Flagpole + Larger vivid banner
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.8, 6), goldMat);
+  pole.position.set(0.48, 0.26 + towerHeight + 0.62, 0.28);
   group.add(pole);
 
-  const bannerMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.28), bannerMat);
-  bannerMesh.position.set(0.73, 0.26 + towerHeight + 0.78, 0.28);
+  const bannerMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.36), bannerMat);
+  bannerMesh.position.set(0.81, 0.26 + towerHeight + 0.82, 0.28);
   group.add(bannerMesh);
 
   // 10-11. Capital golden crown finial & bastion wall ring
   if (isCapital) {
-    const crownRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.05, 8, 16), goldMat);
+    const crownRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 16), goldMat);
     crownRing.rotation.x = Math.PI / 2;
-    crownRing.position.set(0, 0.26 + keepHeight + 0.62, 0);
+    crownRing.position.set(0, 0.26 + keepHeight + 0.66, 0);
     group.add(crownRing);
 
     const bastion = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.18, 0.22, 8, 1, true), stoneMat);
@@ -180,17 +206,33 @@ export function buildCityModel(
     group.add(bastion);
   }
 
-  // Selection halo ring (hidden unless selected)
+  // Prominent pulsing selection halo ring
   const selectionRing = new THREE.Mesh(
-    new THREE.RingGeometry(1.22, 1.42, 28),
-    new THREE.MeshBasicMaterial({ color: 0xf7d378, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+    new THREE.RingGeometry(1.22, 1.62, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xffe46b,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+      toneMapped: false,
+    }),
   );
   selectionRing.rotation.x = -Math.PI / 2;
-  selectionRing.position.y = 0.08;
+  selectionRing.position.y = 0.14;
   selectionRing.visible = false;
   group.add(selectionRing);
 
-  return { group, bannerMat, roofMat, bannerMesh, selectionRing };
+  // Floating selection diamond beacon above selected capital
+  const selectionBeacon = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.28, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffe46b, toneMapped: false }),
+  );
+  selectionBeacon.position.set(0, (isCapital ? 2.55 : 2.1), 0);
+  selectionBeacon.visible = false;
+  group.add(selectionBeacon);
+
+  return { group, bannerMat, roofMat, accentMat, bannerMesh, selectionRing, selectionBeacon };
 }
 
 /**

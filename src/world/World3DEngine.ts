@@ -76,36 +76,36 @@ export function worldToGridZ(wz: number): number {
 
 export function heightToElevation(h: number): number {
   if (h < 0.4) {
-    return (h - 0.4) * 7.5;
+    return (h - 0.4) * 8.5 - 0.14;
   }
   if (h < 0.45) {
-    return (h - 0.4) * 5.0;
+    return 0.24 + ((h - 0.4) / 0.05) * 0.24;
   }
   if (h < 0.78) {
-    return 0.25 + ((h - 0.45) / 0.33) * 3.1;
+    return 0.48 + ((h - 0.45) / 0.33) * 3.2;
   }
-  return 3.35 + ((h - 0.78) / 0.22) * 6.4;
+  return 3.68 + ((h - 0.78) / 0.22) * 6.5;
 }
 
 function terrainColorForCell(h: number, isForest: boolean, out: THREE.Color) {
   if (h < 0.25) {
-    out.setRGB(0.05 + h * 0.18, 0.28 + h * 0.48, 0.56 + h * 0.52);
+    out.setRGB(0.02 + h * 0.12, 0.24 + h * 0.48, 0.62 + h * 0.56, THREE.SRGBColorSpace);
   } else if (h < 0.4) {
-    out.setRGB(0.11, 0.62, 0.82);
+    out.setRGB(0.05, 0.62, 0.88, THREE.SRGBColorSpace);
   } else if (h < 0.45) {
-    out.setRGB(0.96, 0.84, 0.5);
+    out.setRGB(0.97, 0.85, 0.45, THREE.SRGBColorSpace);
   } else if (h < 0.78) {
     if (isForest) {
-      out.setRGB(0.14, 0.49, 0.22);
+      out.setRGB(0.11, 0.48, 0.18, THREE.SRGBColorSpace);
     } else {
       const t = (h - 0.45) / 0.33;
-      out.setRGB(0.3 + t * 0.2, 0.74 - t * 0.12, 0.26 + t * 0.04);
+      out.setRGB(0.26 + t * 0.22, 0.78 - t * 0.1, 0.2 + t * 0.04, THREE.SRGBColorSpace);
     }
   } else if (h < 0.9) {
     const t = (h - 0.78) / 0.12;
-    out.setRGB(0.52 + t * 0.14, 0.47 + t * 0.12, 0.42 + t * 0.11);
+    out.setRGB(0.5 + t * 0.18, 0.46 + t * 0.15, 0.43 + t * 0.14, THREE.SRGBColorSpace);
   } else {
-    out.setRGB(0.96, 0.98, 1.0);
+    out.setRGB(0.98, 0.99, 1.0, THREE.SRGBColorSpace);
   }
 }
 
@@ -125,6 +125,7 @@ export class World3DEngine {
   private readonly overlayMesh: THREE.Mesh;
   private readonly overlayData = new Uint8Array(GRID_N * 4);
   private readonly overlayTexture: THREE.DataTexture;
+  private readonly overlayMat: THREE.ShaderMaterial;
   private readonly waterMat: THREE.MeshPhysicalMaterial;
 
   private readonly trunkInst: THREE.InstancedMesh;
@@ -211,7 +212,7 @@ export class World3DEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.16;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -223,12 +224,13 @@ export class World3DEngine {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    const skyColor = new THREE.Color(0x63bff5);
+    const skyColor = new THREE.Color(0x52bbf5);
     this.scene.background = skyColor;
-    this.scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.0029);
+    this.scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.0024);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.35;
     pmrem.dispose();
 
     const width = container.clientWidth || window.innerWidth;
@@ -246,10 +248,10 @@ export class World3DEngine {
     this.controls.target.set(0, 1, 0);
 
     // Vibrant sunlit three-point outdoor rig
-    const hemi = new THREE.HemisphereLight(0xc8eeff, 0x3f703d, 0.92);
+    const hemi = new THREE.HemisphereLight(0xd9f4ff, 0x3b6e34, 0.85);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xffe9bd, 2.15);
+    const sun = new THREE.DirectionalLight(0xfff0c8, 2.35);
     sun.position.set(62, 85, 48);
     sun.castShadow = !this.isSoftwareGl;
     sun.shadow.mapSize.width = 2048;
@@ -264,15 +266,17 @@ export class World3DEngine {
     sun.shadow.normalBias = 0.02;
     this.scene.add(sun);
 
-    const rim = new THREE.DirectionalLight(0x7ad8ff, 0.56);
+    const rim = new THREE.DirectionalLight(0x5cd6ff, 0.5);
     rim.position.set(-55, 34, -60);
     this.scene.add(rim);
 
-    // Procedural terrain mesh
+    // Procedural terrain mesh aligned 1:1 with gridToWorldX / gridToWorldZ
     const detailTex = createTerrainDetailTexture(this.renderer.capabilities.getMaxAnisotropy());
     this.shadowTex = createContactShadowTexture();
 
-    this.terrainGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_H, GRID_W - 1, GRID_H - 1);
+    const planeW = (GRID_W - 1) * CELL_SIZE;
+    const planeH = (GRID_H - 1) * CELL_SIZE;
+    this.terrainGeo = new THREE.PlaneGeometry(planeW, planeH, GRID_W - 1, GRID_H - 1);
     this.terrainGeo.rotateX(-Math.PI / 2);
     const count = this.terrainGeo.attributes.position.count;
     this.terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
@@ -280,7 +284,7 @@ export class World3DEngine {
     const terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
       map: detailTex,
-      roughness: 0.86,
+      roughness: 0.78,
       metalness: 0.02,
     });
     this.terrainMesh = new THREE.Mesh(this.terrainGeo, terrainMat);
@@ -288,38 +292,82 @@ export class World3DEngine {
     this.terrainMesh.castShadow = !this.isSoftwareGl;
     this.scene.add(this.terrainMesh);
 
-    // Territory border overlay mesh
+    // Territory border overlay mesh (exact UV-to-grid mapping + land-only shoreline clip)
     this.overlayTexture = new THREE.DataTexture(this.overlayData, GRID_W, GRID_H, THREE.RGBAFormat);
     this.overlayTexture.magFilter = THREE.NearestFilter;
     this.overlayTexture.minFilter = THREE.NearestFilter;
     this.overlayTexture.flipY = false;
+    this.overlayTexture.colorSpace = THREE.NoColorSpace;
     this.overlayTexture.needsUpdate = true;
 
-    this.overlayGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_H, GRID_W - 1, GRID_H - 1);
+    this.overlayGeo = new THREE.PlaneGeometry(planeW, planeH, GRID_W - 1, GRID_H - 1);
     this.overlayGeo.rotateX(-Math.PI / 2);
-    const overlayMat = new THREE.MeshBasicMaterial({
-      map: this.overlayTexture,
+    const ovUv = this.overlayGeo.attributes.uv as THREE.BufferAttribute;
+    for (let iy = 0; iy < GRID_H; iy++) {
+      for (let ix = 0; ix < GRID_W; ix++) {
+        ovUv.setXY(iy * GRID_W + ix, (ix + 0.5) / GRID_W, (iy + 0.5) / GRID_H);
+      }
+    }
+    ovUv.needsUpdate = true;
+    this.overlayGeo.setAttribute('aLand', new THREE.BufferAttribute(new Float32Array(GRID_N), 1));
+    this.overlayGeo.setAttribute('aSel', new THREE.BufferAttribute(new Float32Array(GRID_N), 1));
+
+    this.overlayMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: this.overlayTexture },
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        attribute float aLand;
+        attribute float aSel;
+        varying vec2 vUv;
+        varying float vLand;
+        varying float vSel;
+        void main() {
+          vUv = uv;
+          vLand = aLand;
+          vSel = aSel;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform float uTime;
+        varying vec2 vUv;
+        varying float vLand;
+        varying float vSel;
+        void main() {
+          if (vLand < 0.72) discard;
+          vec4 tex = texture2D(uMap, vUv);
+          if (tex.a < 0.01) discard;
+          if (vSel > 0.5) {
+            float pulse = 0.92 + 0.18 * sin(uTime * 4.5);
+            tex.rgb = min(vec3(1.0), tex.rgb * pulse);
+          }
+          gl_FragColor = tex;
+        }
+      `,
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     });
-    this.overlayMesh = new THREE.Mesh(this.overlayGeo, overlayMat);
-    this.overlayMesh.position.y = 0.08;
+    this.overlayMesh = new THREE.Mesh(this.overlayGeo, this.overlayMat);
+    this.overlayMesh.position.y = 0.04;
     this.scene.add(this.overlayMesh);
 
-    // Animated Ocean Plane extending seamlessly into fog
+    // Animated Ocean Plane clearly contrasted below coastal land
     const waterGeo = new THREE.PlaneGeometry(900, 900, 96, 96);
     waterGeo.rotateX(-Math.PI / 2);
     this.waterMat = new THREE.MeshPhysicalMaterial({
-      color: 0x1688c7,
-      roughness: 0.14,
-      metalness: 0.08,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.1,
+      color: 0x0572c4,
+      roughness: 0.2,
+      metalness: 0.06,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.14,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.88,
     });
     this.waterMat.userData.uTime = { value: 0 };
     this.waterMat.onBeforeCompile = (shader) => {
@@ -330,14 +378,14 @@ export class World3DEngine {
           '#include <begin_vertex>',
           `
           #include <begin_vertex>
-          float w1 = sin(transformed.x * 0.22 + uTime * 1.6) * 0.11;
-          float w2 = cos(transformed.z * 0.26 - uTime * 1.3) * 0.09;
+          float w1 = sin(transformed.x * 0.22 + uTime * 1.6) * 0.03;
+          float w2 = cos(transformed.z * 0.26 - uTime * 1.3) * 0.025;
           transformed.y += w1 + w2;
           `,
         );
     };
     const waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
-    waterMesh.position.y = -0.04;
+    waterMesh.position.y = -0.06;
     waterMesh.receiveShadow = true;
     this.scene.add(waterMesh);
 
@@ -536,6 +584,7 @@ export class World3DEngine {
     const pos = this.terrainGeo.attributes.position as THREE.BufferAttribute;
     const col = this.terrainGeo.attributes.color as THREE.BufferAttribute;
     const ovPos = this.overlayGeo.attributes.position as THREE.BufferAttribute;
+    const aLand = this.overlayGeo.attributes.aLand as THREE.BufferAttribute;
 
     let treeCount = 0;
     for (let y = 0; y < GRID_H; y++) {
@@ -543,8 +592,10 @@ export class World3DEngine {
         const i = y * GRID_W + x;
         const h = this.sim.hh[i];
         const elev = heightToElevation(h);
+        const isLand = h >= 0.4;
         pos.setY(i, elev);
-        ovPos.setY(i, Math.max(0.1, elev + 0.08));
+        ovPos.setY(i, isLand ? elev + 0.11 : -0.4);
+        aLand.setX(i, isLand ? 1.0 : 0.0);
 
         const isForest = this.sim.ff[i] === 1 && h >= 0.45 && h < 0.78;
         terrainColorForCell(h, isForest, _color);
@@ -566,7 +617,7 @@ export class World3DEngine {
           this.crownInst.setMatrixAt(treeCount, _mat4);
 
           const hueShift = (((i * 19) % 100) / 100 - 0.5) * 0.06;
-          _color.setHSL(0.34 + hueShift, 0.72, 0.34 + (((i * 11) % 14) / 100));
+          _color.setHSL(0.35 + hueShift, 0.8, 0.35 + (((i * 11) % 14) / 100));
           this.crownInst.setColorAt(treeCount, _color);
           treeCount++;
         }
@@ -576,6 +627,7 @@ export class World3DEngine {
     pos.needsUpdate = true;
     col.needsUpdate = true;
     ovPos.needsUpdate = true;
+    aLand.needsUpdate = true;
     this.terrainGeo.computeVertexNormals();
 
     this.trunkInst.count = treeCount;
@@ -601,6 +653,7 @@ export class World3DEngine {
         : this.sim.K.filter((z) => z.over === sel).map((z) => z.id),
     );
     const any = hs.size > 0;
+    const aSel = this.overlayGeo.attributes.aSel as THREE.BufferAttribute;
 
     for (let i = 0; i < GRID_N; i++) {
       const o = this.sim.own[i];
@@ -610,38 +663,54 @@ export class World3DEngine {
         this.overlayData[p4 + 1] = 0;
         this.overlayData[p4 + 2] = 0;
         this.overlayData[p4 + 3] = 0;
+        aSel.setX(i, 0);
         continue;
       }
       const a = i % GRID_W;
       const b = (i / GRID_W) | 0;
       const edge =
-        (a > 0 && this.sim.own[i - 1] !== o) ||
-        (a < GRID_W - 1 && this.sim.own[i + 1] !== o) ||
-        (b > 0 && this.sim.own[i - GRID_W] !== o) ||
-        (b < GRID_H - 1 && this.sim.own[i + GRID_W] !== o);
+        (a > 0 && (this.sim.own[i - 1] !== o || this.sim.hh[i - 1] < 0.4)) ||
+        (a < GRID_W - 1 && (this.sim.own[i + 1] !== o || this.sim.hh[i + 1] < 0.4)) ||
+        (b > 0 && (this.sim.own[i - GRID_W] !== o || this.sim.hh[i - GRID_W] < 0.4)) ||
+        (b < GRID_H - 1 && (this.sim.own[i + GRID_W] !== o || this.sim.hh[i + GRID_W] < 0.4));
+
+      const outerTwo =
+        !edge &&
+        ((a > 1 && this.sim.own[i - 2] !== o) ||
+          (a < GRID_W - 2 && this.sim.own[i + 2] !== o) ||
+          (b > 1 && this.sim.own[i - GRID_W * 2] !== o) ||
+          (b < GRID_H - 2 && this.sim.own[i + GRID_W * 2] !== o));
 
       let [r, g, bl] = kc[o];
-      let alpha = edge ? 245 : 88;
+      let alpha = edge ? 245 : 95;
+      let isSel = 0;
       if (any) {
         if (hs.has(o)) {
-          alpha = edge ? 255 : 145;
+          isSel = 1;
           if (edge) {
-            r = Math.min(255, r + ((255 - r) * 0.45) | 0);
-            g = Math.min(255, g + ((255 - g) * 0.45) | 0);
-            bl = Math.min(255, bl + ((255 - bl) * 0.45) | 0);
+            alpha = 255;
+            r = Math.min(255, r + ((255 - r) * 0.72) | 0);
+            g = Math.min(255, g + ((255 - g) * 0.72) | 0);
+            bl = Math.min(255, bl + ((255 - bl) * 0.72) | 0);
+          } else if (outerTwo) {
+            alpha = 245;
+          } else {
+            alpha = 158;
           }
         } else if (sb.has(o)) {
-          alpha = edge ? 240 : 112;
+          alpha = edge ? 235 : 115;
         } else {
-          alpha = edge ? 165 : 44;
+          alpha = edge ? 145 : 36;
         }
       }
+      aSel.setX(i, isSel);
       this.overlayData[p4] = r;
       this.overlayData[p4 + 1] = g;
       this.overlayData[p4 + 2] = bl;
       this.overlayData[p4 + 3] = alpha;
     }
 
+    aSel.needsUpdate = true;
     this.overlayTexture.needsUpdate = true;
     this.sim.overlayDirty = false;
   }
@@ -657,26 +726,40 @@ export class World3DEngine {
       let entry = this.cityVisuals.get(c.id);
       if (!entry || entry.cap !== c.cap) {
         if (entry) this.scene.remove(entry.visual.group);
-        _color.setRGB(k.rgb[0] / 255, k.rgb[1] / 255, k.rgb[2] / 255);
+        _color.setRGB(k.rgb[0] / 255, k.rgb[1] / 255, k.rgb[2] / 255, THREE.SRGBColorSpace);
         const visual = buildCityModel(_color, c.cap, this.shadowTex, !this.isSoftwareGl);
         this.scene.add(visual.group);
         entry = { visual, k: c.k, cap: c.cap };
         this.cityVisuals.set(c.id, entry);
       } else if (entry.k !== c.k) {
         entry.k = c.k;
-        _color.setRGB(k.rgb[0] / 255, k.rgb[1] / 255, k.rgb[2] / 255);
+        _color.setRGB(k.rgb[0] / 255, k.rgb[1] / 255, k.rgb[2] / 255, THREE.SRGBColorSpace);
         entry.visual.bannerMat.color.copy(_color);
-        entry.visual.roofMat.color.copy(_color).lerp(new THREE.Color(0x523428), 0.45);
+        entry.visual.bannerMat.emissive.copy(_color);
+        entry.visual.roofMat.color.copy(_color);
+        entry.visual.roofMat.emissive.copy(_color);
+        entry.visual.accentMat.color.copy(_color).lerp(new THREE.Color(0xffffff), 0.12);
+        entry.visual.accentMat.emissive.copy(_color);
       }
 
       const wx = gridToWorldX(c.x);
       const wz = gridToWorldZ(c.y);
-      const wy = Math.max(0.1, heightToElevation(this.sim.hh[this.sim.idx(c.x, c.y)]));
+      const wy = Math.max(0.24, heightToElevation(this.sim.hh[this.sim.idx(c.x, c.y)]));
       const popScale = 0.85 + Math.min(c.pop / 38, 0.75);
+      const isSelected = c.k === this.sim.sel || (this.sim.allianceDraft?.includes(c.k) ?? false);
 
       entry.visual.group.position.set(wx, wy, wz);
       entry.visual.group.scale.setScalar(popScale);
-      entry.visual.selectionRing.visible = c.k === this.sim.sel || (this.sim.allianceDraft?.includes(c.k) ?? false);
+      entry.visual.selectionRing.visible = isSelected;
+      if (isSelected) {
+        const ringPulse = 1.0 + Math.sin(elapsed * 4.5 + c.id) * 0.12;
+        entry.visual.selectionRing.scale.set(ringPulse, ringPulse, 1);
+      }
+      entry.visual.selectionBeacon.visible = isSelected && c.cap;
+      if (entry.visual.selectionBeacon.visible) {
+        entry.visual.selectionBeacon.rotation.y = elapsed * 2.2;
+        entry.visual.selectionBeacon.position.y = (c.cap ? 2.55 : 2.1) + Math.sin(elapsed * 4.0) * 0.16;
+      }
       entry.visual.bannerMesh.rotation.y = Math.sin(elapsed * 3.2 + c.id) * 0.16;
     }
 
@@ -696,7 +779,7 @@ export class World3DEngine {
       const u = this.sim.U[idxU];
       const k = this.sim.kget(u.k);
       if (!k) continue;
-      _color.setRGB(k.rgb[0] / 255, k.rgb[1] / 255, k.rgb[2] / 255);
+      _color.setRGB(k.rgb[0] / 255, k.rgb[1] / 255, k.rgb[2] / 255, THREE.SRGBColorSpace);
 
       const wx = gridToWorldX(u.x);
       const wz = gridToWorldZ(u.y);
@@ -1214,6 +1297,7 @@ export class World3DEngine {
       this.updateParticles(dt);
 
       this.waterMat.userData.uTime.value = elapsed;
+      this.overlayMat.uniforms.uTime.value = elapsed;
 
       if (this.isTitleMode) {
         const angle = elapsed * 0.08;

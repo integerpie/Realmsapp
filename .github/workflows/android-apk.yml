@@ -1,9 +1,13 @@
-name: Build Android APK
+name: Build & Publish Android APK
 
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-apk:
@@ -38,14 +42,35 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Build Debug APK
+      - name: Build installable APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+          cd ..
+          mkdir -p release-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-apk/realms-3d-android.apk
 
-      - name: Upload APK artifact
+      - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: realms-3d-android-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: realms-3d-android-apk
+          path: release-apk/realms-3d-android.apk
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "name=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=v1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: Realms 3D (${{ steps.tag.outputs.name }})
+          files: release-apk/realms-3d-android.apk
+          generate_release_notes: true
+          make_latest: true

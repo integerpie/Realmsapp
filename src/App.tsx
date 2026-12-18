@@ -200,6 +200,7 @@ export default function App() {
   }, [sim, uiTick]);
 
   const year = (sim.tick / 70) | 0;
+  const selectedKingdom = sim.kget(sim.sel);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-[#0d1219]">
@@ -301,6 +302,20 @@ export default function App() {
               <span className="sm:hidden">C</span>
               <span className="hidden sm:inline"> Cities</span>
             </span>
+            {selectedKingdom && (
+              <>
+                <span className="text-white/20" aria-hidden="true">
+                  ·
+                </span>
+                <span className="inline-flex items-center gap-1.5 max-w-[76px] sm:max-w-[130px]">
+                  <span
+                    className="w-2.5 h-2.5 rounded-sm shrink-0 ring-1 ring-white/50"
+                    style={{ backgroundColor: selectedKingdom.col }}
+                  />
+                  <span className="truncate font-semibold text-[#fff3cf]">{selectedKingdom.name}</span>
+                </span>
+              </>
+            )}
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5">
